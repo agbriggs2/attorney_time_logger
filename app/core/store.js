@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS = {
   workEnd: '18:00',
   workDays: [1, 2, 3, 4, 5],
   combineOnExport: true,
+  requireNarrative: true,
 };
 
 const DEFAULT_NON_CLIENT = ['Administrative', 'Business Development', 'CLE & Training', 'Pro Bono'];
@@ -272,6 +273,7 @@ export function updateSettings(state, patch) {
   if ('nudgeEnabled' in patch) s.nudgeEnabled = !!patch.nudgeEnabled;
   if ('reviewEnabled' in patch) s.reviewEnabled = !!patch.reviewEnabled;
   if ('combineOnExport' in patch) s.combineOnExport = !!patch.combineOnExport;
+  if ('requireNarrative' in patch) s.requireNarrative = !!patch.requireNarrative;
   if ('increment' in patch) {
     const inc = Number(patch.increment);
     if (![0.1, 0.25].includes(inc)) throw new Error('Billing increment must be 0.1 or 0.25.');

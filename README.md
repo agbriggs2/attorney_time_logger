@@ -30,6 +30,16 @@ GitHub only hosts the app's code.
 - Non-client time (Administrative, Business Development, CLE & Training, Pro
   Bono) is built in and tracked as non-billable. Add your own on the Matters tab.
 
+### Narratives are required
+When you stop, switch, interrupt or go "back to" a timer whose block has no
+real narrative, a box asks **What did you do?** before the timer changes. The
+only way out without a narrative is **Cancel**, which leaves the timer running.
+Legal shorthand is fine ("Conf w/ OC re depo"); blanks, filler ("work",
+"misc", "see above"), keyboard mashing, repeated characters or words, and
+narratives that only restate the matter name are refused with a reason. Blocks
+under a minute (discarded anyway) aren't prompted. It works the same in the
+pop-out timer, and can be turned off in Settings → Reminders.
+
 ### Tracking AI use
 Tick **AI used** on the timer (or in the pop-out timer) when you used AI in a
 significant way on that matter during that time block. It can also be set when

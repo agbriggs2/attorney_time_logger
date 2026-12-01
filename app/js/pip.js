@@ -99,7 +99,10 @@ export function renderPip() {
       const picker = document.createElement('select');
       picker.append(new Option(r ? 'Switch to…' : 'Start timing…', ''));
       for (const x of recent) if (!r || x.id !== r.matterId) picker.append(new Option(R.matterLabel(x), x.id));
-      picker.addEventListener('change', () => { if (picker.value) act('start', { matterId: picker.value }); });
+      picker.addEventListener('change', async () => {
+        if (picker.value) await act('start', { matterId: picker.value });
+        picker.value = ''; // back to the prompt text if the switch was cancelled
+      });
 
       const narrative = r ? h('textarea', {
         id: 'pipNarrative', class: 'pip-narrative', rows: '2', placeholder: 'What are you working on?',
@@ -129,6 +132,21 @@ export function renderPip() {
   if (box && r && doc.activeElement !== box && box.value !== r.description) box.value = r.description;
   const clock = doc.getElementById('pipClock');
   if (clock) clock.textContent = r ? T.formatDuration(Date.now() - r.start, true) : '';
+}
+
+// Temporarily enlarge the pop-out so a prompt fits, then put it back.
+export async function withRoom(fn) {
+  const win = pip.win;
+  let before = null;
+  try {
+    before = { w: win.outerWidth, h: win.outerHeight };
+    win.resizeTo(Math.max(before.w, 420), Math.max(before.h, 380));
+  } catch { /* resizing not allowed; the prompt scrolls instead */ }
+  try {
+    return await fn();
+  } finally {
+    try { if (before && pip.win === win) win.resizeTo(before.w, before.h); } catch { /* ignore */ }
+  }
 }
 
 export function closePip() {

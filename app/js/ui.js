@@ -3,8 +3,9 @@ import * as R from '../core/report.js';
 import { engine, subscribe, dispatch, start, takeOver, notify, notifications,
   requestNotificationPermission, requestIdlePermission } from './engine.js';
 import * as storage from './storage.js';
-import { pip, openPip, renderPip } from './pip.js';
+import { pip, openPip, renderPip, withRoom } from './pip.js';
 import { h, fill } from './dom.js';
+import { checkNarrative, NARRATIVE_EXAMPLE } from '../core/narrative.js';
 import { VERSION } from './version.js';
 
 const FAILED = Symbol('failed');
@@ -112,7 +113,7 @@ function renderNow(force = false) {
   const top = state.interruptStack[state.interruptStack.length - 1];
   const resumeRow = top && h('div', { class: 'resume' },
     h('span', { class: 'what' }, 'Interrupted: ', h('strong', {}, label(top.matterId)), top.description ? ` (${top.description})` : ''),
-    h('button', { onclick: () => act('resume') }, 'Back to it'),
+    h('button', { onclick: () => guardedAct('resume') }, 'Back to it'),
     h('button', { class: 'secondary small', title: 'Forget this', onclick: () => act('dismissResume') }, '✕'));
 
   el.classList.toggle('stopped', !r);
@@ -153,7 +154,7 @@ function renderNow(force = false) {
           onchange: (e) => act('setRunningStart', { start: T.parseClockOnDay(T.dateKey(r.start), e.target.value) })
             .then(() => renderNow(true)),
         })),
-      h('button', { class: 'danger', onclick: () => act('stop') }, 'Stop'),
+      h('button', { class: 'danger', onclick: () => guardedAct('stop') }, 'Stop'),
       popOutButton()),
     hint && h('div', { class: 'notice' },
       `You were at your computer from ${clock(hint.start)} before starting this timer.`,
@@ -175,11 +176,98 @@ function saveNarrativeSoon(id, text, delay = 700) {
   else save();
 }
 
+// --- Narrative required when leaving a timer ---------------------------------------
+
+// Stopping, switching, interrupting or going "back to it" ends the running
+// block. If that block has no real narrative, ask for one first. The only
+// way out without one is Cancel, which leaves the timer running.
+let narrativePrompt = null;
+
+function needsNarrative(r) {
+  if (!r || !state.settings.requireNarrative) return false;
+  if (Date.now() - r.start < T.MINUTE && !r.description) return false; // discarded as an accidental blip
+  return !checkNarrative(r.description, { matterLabel: label(r.matterId) }).ok;
+}
+
+function askNarrative(r, verb, doc = document) {
+  if (narrativePrompt) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const matterLabel = label(r.matterId);
+    const now = Date.now();
+    const box = h('textarea', { class: 'narr-box', rows: '3', placeholder: `e.g. ${NARRATIVE_EXAMPLE}` });
+    box.value = r.description || '';
+    const ai = h('input', { type: 'checkbox', checked: !!r.aiUsed });
+    const msg = h('div', { class: 'narr-msg', role: 'alert' });
+    msg.hidden = true;
+    const finish = (ok) => {
+      overlay.remove();
+      narrativePrompt = null;
+      resolve(ok);
+    };
+    const submit = (e) => {
+      if (e) e.preventDefault();
+      const check = checkNarrative(box.value, { matterLabel });
+      if (!check.ok) {
+        msg.textContent = check.reason;
+        msg.hidden = false;
+        box.focus();
+        return;
+      }
+      if (act('updateEntry', { id: r.id, patch: { description: box.value, aiUsed: ai.checked } }) === FAILED) return;
+      finish(true);
+    };
+    box.addEventListener('input', () => {
+      if (!msg.hidden && checkNarrative(box.value, { matterLabel }).ok) msg.hidden = true;
+    });
+    box.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) submit(e);
+      if (e.key === 'Escape') finish(false);
+    });
+    const overlay = h('div', { class: 'modal narr-modal' },
+      h('form', { class: 'modal-card narr-card', onsubmit: submit },
+        h('h2', {}, 'What did you do?'),
+        h('p', { class: 'muted' }, h('strong', {}, matterLabel),
+          ` · ${clock(r.start)}–${clock(now)} · ${fmtH(T.billableHours(now - r.start, inc()))} hr`),
+        box,
+        msg,
+        h('label', { class: 'check ai-check', title: 'Tick if you used AI in a significant way on this matter during this time block' }, ai, 'AI used'),
+        h('div', { class: 'row' },
+          h('button', { type: 'submit' }, `Save and ${verb}`),
+          h('button', { type: 'button', class: 'secondary', onclick: () => finish(false) }, 'Cancel (keep timing)'))));
+    narrativePrompt = overlay;
+    doc.body.append(overlay);
+    box.focus();
+    box.setSelectionRange(box.value.length, box.value.length);
+  });
+}
+
+// Like act(), but asks for the narrative first when the action ends the
+// running block. `doc` is where to show the prompt (the main window or the
+// pop-out timer).
+async function guardedAct(type, payload = {}, doc = document) {
+  const r = running();
+  const leaving = r && (type === 'stop' || type === 'resume' || (type === 'start' && payload.matterId !== r.matterId));
+  if (leaving && needsNarrative(r)) {
+    const verb = type === 'stop' ? 'stop' : type === 'resume' ? 'go back' : payload.interrupt ? 'interrupt' : 'switch';
+    const ok = doc === document ? await askNarrative(r, verb, doc) : await withRoom(() => askNarrative(r, verb, doc));
+    if (!ok) return FAILED;
+    const now = running();
+    if (!now || now.id !== r.id) return FAILED; // something else changed the timer meanwhile
+  }
+  return act(type, payload);
+}
+
+// Actions from the pop-out timer show any prompt inside the pop-out.
+function pipAct(type, payload) {
+  if (type === 'start' || type === 'stop' || type === 'resume') return guardedAct(type, payload, pip.win ? pip.win.document : document);
+  return act(type, payload);
+}
+
 function popOutButton() {
   if (!pip.supported) return null;
   return h('button', {
     class: 'secondary small', title: 'Open a small timer window that stays on top of Word, Outlook, etc.',
-    onclick: () => openPip(act).catch((err) => toast(`Couldn't open the mini timer: ${err.message}`, true)),
+    onclick: () => openPip(pipAct).catch((err) => toast(`Couldn't open the mini timer: ${err.message}`, true)),
   }, 'Pop out timer');
 }
 
@@ -233,7 +321,7 @@ function renderMatterList() {
 async function startMatter(id, interrupt) {
   const r = running();
   if (r && r.matterId === id) return;
-  if ((await act('start', { matterId: id, interrupt })) === FAILED) return;
+  if ((await guardedAct('start', { matterId: id, interrupt })) === FAILED) return;
   $('search').value = '';
   view.sel = 0;
   renderMatterList();
@@ -600,6 +688,7 @@ function fillSettings() {
   f.workEnd.value = s.workEnd;
   f.increment.value = String(s.increment);
   f.combineOnExport.checked = s.combineOnExport;
+  f.requireNarrative.checked = s.requireNarrative;
   $('workDays').replaceChildren(...DAY_NAMES.map((name, i) =>
     h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'workDay', value: String(i), checked: s.workDays.includes(i) }), name)));
 }
@@ -617,6 +706,7 @@ async function onSaveSettings(e) {
     workDays: [...e.target.querySelectorAll('input[name="workDay"]:checked')].map((x) => Number(x.value)),
     increment: f.increment.value,
     combineOnExport: f.combineOnExport.checked,
+    requireNarrative: f.requireNarrative.checked,
   });
   if (res === FAILED) return;
   fillSettings();

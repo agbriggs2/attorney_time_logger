@@ -367,3 +367,13 @@ body.pip.compact .pip-clock { font-size: 16px; }
 .badge.ai { background: #7c3aed; color: #fff; }
 .ai-check { white-space: nowrap; }
 .pip-ai { font-size: 12px; color: var(--muted); }
+
+/* Narrative required prompt */
+.narr-card { display: grid; gap: 10px; }
+.narr-card h2 { margin: 0; }
+.narr-card p { margin: 0; }
+.narr-box { width: 100%; font: inherit; resize: vertical; min-height: 70px; }
+.narr-msg { color: var(--danger); font-weight: 600; }
+body.pip .narr-modal { padding: 6px; align-items: flex-start; }
+body.pip .narr-card { padding: 12px; border-radius: 10px; }
+body.pip .narr-card h2 { font-size: 16px; }
