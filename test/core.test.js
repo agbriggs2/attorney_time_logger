@@ -164,8 +164,8 @@ test('CSV export escapes fields and skips running timers', () => {
   const csv = R.toCsv(state, '2026-10-07', '2026-10-07', { combine: true });
   const lines = csv.trim().split('\r\n');
   assert.equal(lines.length, 2);
-  assert.equal(lines[0], 'Date,Client,Matter,Matter Number,Billable,Hours,Minutes,Description');
-  assert.equal(lines[1], '2026-10-07,Acme Corp,Supply dispute,1001,Yes,0.5,30,"Review ""draft"", revise"');
+  assert.equal(lines[0], 'Date,Client,Matter,Matter Number,Billable,Hours,Minutes,Description,AI Used');
+  assert.equal(lines[1], '2026-10-07,Acme Corp,Supply dispute,1001,Yes,0.5,30,"Review ""draft"", revise",No');
 });
 
 test('settings are validated', () => {
@@ -186,7 +186,7 @@ test('iTimeKeep export uses combined lines and flags matters without a number', 
   assert.equal(payload.format, 'time-logger-itk');
   assert.deepEqual(payload.entries, [{
     date: '2026-10-07', client: 'Acme Corp', matter: 'Supply dispute', matterNumber: '1001',
-    hours: '0.2', narrative: 'Call; Email', billable: true,
+    hours: '0.2', narrative: 'Call; Email', billable: true, aiUsed: false,
   }]);
   assert.deepEqual(missing, ['Non-client — Administrative']);
 });
@@ -212,4 +212,31 @@ test('editing an entry keeps snapping, and real overlaps are still rejected', ()
   assert.equal(run.start, at('14:00') + 30000);
   assert.throws(() => S.setRunningStart(state, at('13:58'), at('14:30')), /Overlaps/);
   assert.throws(() => S.addEntry(state, { matterId: b.id, start: at('13:30'), end: at('13:45') }, at('16:00')), /Overlaps/);
+});
+
+test('AI-used flag: set on timers and entries, carried through resume and away splits, exported', () => {
+  const { state, a, b, admin } = setup();
+  const r = S.startTimer(state, a.id, at('09:00'));
+  assert.equal(r.aiUsed, false, 'new timers start unticked');
+  S.updateEntry(state, r.id, { aiUsed: true }, at('09:10'));
+  S.startTimer(state, b.id, at('09:30'), { interrupt: true });
+  const resumed = S.resumePrevious(state, at('09:40'));
+  assert.equal(resumed.aiUsed, true, 'Back to it keeps the setting');
+  state.pendingAway = { entryId: resumed.id, start: at('10:00'), end: at('10:20') };
+  S.resolveAway(state, 'assign', at('10:21'), { matterId: admin.id });
+  const after = S.running(state);
+  assert.equal(after.aiUsed, true, 'the continued timer keeps the setting');
+  assert.equal(state.entries.find((e) => e.matterId === admin.id).aiUsed, false, 'reassigned away time does not');
+  S.stopTimer(state, at('10:45'));
+  S.addEntry(state, { matterId: b.id, start: at('11:00'), end: at('11:30'), aiUsed: true }, at('12:00'));
+
+  // Combined lines: Acme has some AI blocks -> Yes; Baker's 9:30 block was not, its 11:00 one was -> Yes
+  const lines = R.billingLines(state, state.entries, { combine: true });
+  const byMatter = Object.fromEntries(lines.map((l) => [l.matter.name, l.aiUsed]));
+  assert.deepEqual(byMatter, { 'Supply dispute': true, 'Estate plan': true, Administrative: false });
+  const separate = R.billingLines(state, state.entries, { combine: false });
+  assert.deepEqual(separate.map((l) => l.aiUsed), [true, false, true, false, true, true]);
+  const csv = R.toCsv(state, '2026-10-07', '2026-10-07', { combine: false }).trim().split('\r\n');
+  assert.ok(csv[0].endsWith(',AI Used'));
+  assert.ok(csv[1].endsWith(',Yes') && csv[2].endsWith(',No'));
 });

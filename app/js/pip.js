@@ -16,7 +16,7 @@ let lastKey = '';
 
 // Compact mode shows only the status dot, matter and clock. Remembered
 // between sessions (a per-browser convenience, so localStorage is fine).
-const SIZES = { full: { width: 380, height: 170 }, compact: { width: 320, height: 64 } };
+const SIZES = { full: { width: 380, height: 195 }, compact: { width: 320, height: 64 } };
 let compact = false;
 try { compact = localStorage.getItem('pipCompact') === '1'; } catch { /* storage unavailable */ }
 
@@ -76,7 +76,7 @@ export function renderPip() {
   const top = state.interruptStack[state.interruptStack.length - 1];
   // The narrative isn't part of the key: re-rendering while typing would
   // lose the cursor. It is synced into the box below instead.
-  const key = JSON.stringify([compact, r && [r.id, r.matterId], top && top.matterId, !!state.pendingAway,
+  const key = JSON.stringify([compact, r && [r.id, r.matterId, !!r.aiUsed], top && top.matterId, !!state.pendingAway,
     state.matters.map((m) => [m.id, m.lastUsed, m.archived])]);
   const doc = win.document;
   if (key !== lastKey) {
@@ -108,8 +108,13 @@ export function renderPip() {
         onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.target.blur(); } },
       }) : null;
 
+      const ai = r ? h('label', { class: 'check pip-ai', title: 'Tick if you used AI in a significant way on this matter during this time block' },
+        h('input', { type: 'checkbox', checked: !!r.aiUsed, onchange: (e) => act('updateEntry', { id: r.id, patch: { aiUsed: e.target.checked } }) }),
+        'AI used') : null;
+
       body = [
         narrative,
+        ai,
         state.pendingAway ? h('div', { class: 'pip-note' }, 'Welcome back. Open Time Logger to record your away time.') : null,
         h('div', { class: 'pip-actions' },
           picker,

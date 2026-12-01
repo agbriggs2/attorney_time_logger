@@ -102,8 +102,10 @@ function renderNow(force = false) {
   const r = running();
   const hint = backdateHint(r, now);
   const untracked = !r ? todayGaps(now).find((g) => g.end >= now - 2 * T.MINUTE) : null;
-  const key = JSON.stringify([r && [r.id, r.start, r.matterId, r.description], state.interruptStack, hint && hint.start, untracked && untracked.start]);
-  const typing = el.contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
+  const key = JSON.stringify([r && [r.id, r.start, r.matterId, r.description, !!r.aiUsed], state.interruptStack, hint && hint.start, untracked && untracked.start]);
+  // Don't redraw under someone typing (a focused checkbox isn't typing).
+  const active = document.activeElement;
+  const typing = el.contains(active) && active.tagName === 'INPUT' && active.type !== 'checkbox';
   if (!force && (key === nowKey || typing)) return updateElapsed();
   nowKey = key;
 
@@ -140,6 +142,11 @@ function renderNow(force = false) {
         onchange: (e) => saveNarrativeSoon(r.id, e.target.value, 0),
         onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); },
       }),
+      h('label', { class: 'check ai-check', title: 'Tick if you used AI in a significant way on this matter during this time block' },
+        h('input', {
+          type: 'checkbox', checked: !!r.aiUsed,
+          onchange: (e) => act('updateEntry', { id: r.id, patch: { aiUsed: e.target.checked } }),
+        }), 'AI used'),
       h('label', { class: 'check muted' }, 'Started',
         h('input', {
           type: 'time', value: T.timeInputValue(r.start),
@@ -353,7 +360,8 @@ function entryRow(e, now) {
   return h('div', { class: `item ${m && m.billable ? '' : 'nonbillable'}` },
     h('div', { class: 'when' }, `${clock(e.start)} – ${e.end == null ? 'now' : clock(end)}`),
     h('div', { class: 'what' },
-      h('div', { class: 'm' }, label(e.matterId), e.end == null ? h('span', { class: 'badge live' }, 'running') : null),
+      h('div', { class: 'm' }, label(e.matterId), e.end == null ? h('span', { class: 'badge live' }, 'running') : null,
+        e.aiUsed ? h('span', { class: 'badge ai', title: 'AI used in a significant way' }, 'AI') : null),
       h('div', { class: 'd' }, e.description || h('em', {}, 'No description'))),
     h('div', { class: 'hrs', title: T.formatDuration(end - e.start) }, fmtH(T.billableHours(end - e.start, inc()))),
     h('div', { class: 'acts' },
@@ -391,12 +399,13 @@ function closeDayForm() {
 }
 
 // Shared form for editing, logging a gap, or adding time by hand.
-function entryForm({ matterId, start, end, description, isRunning }, onSave) {
+function entryForm({ matterId, start, end, description, aiUsed, isRunning }, onSave) {
   const key = view.day;
   const sel = matterSelect(matterId);
   const s = h('input', { type: 'time', required: true, value: start != null ? T.timeInputValue(start) : '' });
   const e = isRunning ? null : h('input', { type: 'time', required: true, value: end != null ? T.timeInputValue(end) : '' });
   const d = h('input', { class: 'desc', type: 'text', value: description || '', placeholder: 'Description for the bill' });
+  const ai = h('input', { type: 'checkbox', checked: !!aiUsed });
   return h('form', {
     class: 'entry-form',
     onsubmit: async (ev) => {
@@ -405,20 +414,21 @@ function entryForm({ matterId, start, end, description, isRunning }, onSave) {
       // minutes shown; re-saving rounded times would shift entries.
       const timeFrom = (input, original) => (original != null && input.value === T.timeInputValue(original)
         ? original : T.parseClockOnDay(key, input.value));
-      const payload = { matterId: sel.value, start: timeFrom(s, start), description: d.value };
+      const payload = { matterId: sel.value, start: timeFrom(s, start), description: d.value, aiUsed: ai.checked };
       if (e) payload.end = timeFrom(e, end);
       if ((await onSave(payload)) !== FAILED) closeDayForm();
     },
     onkeydown: (ev) => { if (ev.key === 'Escape') closeDayForm(); },
   },
   sel, s, isRunning ? h('span', { class: 'muted' }, '– now') : ['–', e], d,
+  h('label', { class: 'check ai-check', title: 'Tick if you used AI in a significant way on this matter during this time block' }, ai, 'AI used'),
   h('button', { type: 'submit' }, 'Save'),
   h('button', { type: 'button', class: 'secondary', onclick: closeDayForm }, 'Cancel'));
 }
 
 function editForm(entry) {
   return entryForm({ ...entry, isRunning: entry.end == null }, (p) => {
-    const patch = { matterId: p.matterId, start: p.start, description: p.description };
+    const patch = { matterId: p.matterId, start: p.start, description: p.description, aiUsed: p.aiUsed };
     if (entry.end != null) patch.end = p.end;
     return act('updateEntry', { id: entry.id, patch });
   });

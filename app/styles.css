@@ -362,3 +362,8 @@ body.pip.compact .pip-clock { font-size: 16px; }
   font-weight: 600;
   cursor: grab;
 }
+
+/* "AI used" flag */
+.badge.ai { background: #7c3aed; color: #fff; }
+.ai-check { white-space: nowrap; }
+.pip-ai { font-size: 12px; color: var(--muted); }

@@ -30,9 +30,18 @@ GitHub only hosts the app's code.
 - Non-client time (Administrative, Business Development, CLE & Training, Pro
   Bono) is built in and tracked as non-billable. Add your own on the Matters tab.
 
+### Tracking AI use
+Tick **AI used** on the timer (or in the pop-out timer) when you used AI in a
+significant way on that matter during that time block. It can also be set when
+adding or editing an entry. Entries marked this way show an **AI** tag in the
+Day view, and exports include an **AI Used** column (Yes/No). When a day's time
+on a matter is combined into one line, the line says Yes if any block was
+marked. "Back to it" after an interruption keeps the setting; new timers start
+unticked.
+
 ### Export
 The Export tab downloads a CSV (Date, Client, Matter, Matter Number, Billable,
-Hours, Minutes, Description) for any date range. Open it in Excel or import it
+Hours, Minutes, Description, AI Used) for any date range. Open it in Excel or import it
 into your billing software. A running timer isn't exported until you stop it.
 
 ### Entering time in iTimeKeep

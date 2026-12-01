@@ -150,18 +150,18 @@ export function updateMatter(state, id, patch) {
 
 // Start timing a matter. Any running timer stops. With `interrupt`, the
 // running matter is remembered so "Back to it" can resume it afterwards.
-export function startTimer(state, matterId, now, { interrupt = false, description = '', start } = {}) {
+export function startTimer(state, matterId, now, { interrupt = false, description = '', aiUsed = false, start } = {}) {
   const m = requireMatter(state, matterId);
   const r = running(state);
   if (r && r.matterId === matterId) return r;
   if (r) {
     if (interrupt) {
-      state.interruptStack.push({ matterId: r.matterId, description: r.description || '' });
+      state.interruptStack.push({ matterId: r.matterId, description: r.description || '', aiUsed: !!r.aiUsed });
       if (state.interruptStack.length > MAX_INTERRUPTS) state.interruptStack.shift();
     }
     finish(state, r, now);
   }
-  const entry = { id: newId(), matterId, start: r || start == null ? now : start, end: null, description };
+  const entry = { id: newId(), matterId, start: r || start == null ? now : start, end: null, description, aiUsed: !!aiUsed };
   validateTimes(state, entry, now);
   state.entries.push(entry);
   m.lastUsed = now;
@@ -177,7 +177,7 @@ export function stopTimer(state, now) {
 export function resumePrevious(state, now) {
   while (state.interruptStack.length) {
     const prev = state.interruptStack.pop();
-    if (getMatter(state, prev.matterId)) return startTimer(state, prev.matterId, now, { description: prev.description });
+    if (getMatter(state, prev.matterId)) return startTimer(state, prev.matterId, now, { description: prev.description, aiUsed: prev.aiUsed });
   }
   return null;
 }
@@ -194,9 +194,9 @@ export function setRunningStart(state, start, now) {
 
 // --- Entries -----------------------------------------------------------------
 
-export function addEntry(state, { matterId, start, end, description = '' }, now) {
+export function addEntry(state, { matterId, start, end, description = '', aiUsed = false }, now) {
   requireMatter(state, matterId);
-  const entry = { id: newId(), matterId, start: Number(start), end: Number(end), description: String(description || '').trim() };
+  const entry = { id: newId(), matterId, start: Number(start), end: Number(end), description: String(description || '').trim(), aiUsed: !!aiUsed };
   if (!Number.isFinite(entry.end)) throw new Error('Enter a valid end time.');
   validateTimes(state, entry, now);
   state.entries.push(entry);
@@ -208,6 +208,7 @@ export function updateEntry(state, id, patch, now) {
   const next = { ...e };
   if ('matterId' in patch) next.matterId = requireMatter(state, patch.matterId).id;
   if ('description' in patch) next.description = String(patch.description || '').trim();
+  if ('aiUsed' in patch) next.aiUsed = !!patch.aiUsed;
   if ('start' in patch) next.start = Number(patch.start);
   if ('end' in patch && e.end != null) next.end = Number(patch.end);
   validateTimes(state, next, now);
@@ -240,15 +241,15 @@ export function resolveAway(state, action, now, { matterId, description = '' } =
 
   const awayStart = Math.max(away.start, r.start);
   const awayEnd = Math.min(away.end, now);
-  const original = { matterId: r.matterId, description: r.description };
+  const original = { matterId: r.matterId, description: r.description, aiUsed: !!r.aiUsed };
   r.end = awayStart;
   if (r.end - r.start < MIN_ENTRY_MS && !r.description) removeEntry(state, r.id);
 
   if (action === 'assign' && awayEnd > awayStart) {
-    state.entries.push({ id: newId(), matterId, start: awayStart, end: awayEnd, description: String(description).trim() });
+    state.entries.push({ id: newId(), matterId, start: awayStart, end: awayEnd, description: String(description).trim(), aiUsed: false });
   }
   if (action !== 'discardStop') {
-    state.entries.push({ id: newId(), matterId: original.matterId, start: awayEnd, end: null, description: original.description });
+    state.entries.push({ id: newId(), matterId: original.matterId, start: awayEnd, end: null, description: original.description, aiUsed: original.aiUsed });
   }
   return null;
 }

@@ -57,7 +57,7 @@ export function billingLines(state, entries, { combine = true, now = Date.now() 
     if (!line) {
       line = {
         date: T.dateKey(e.start), matterId: e.matterId, matter: matters.get(e.matterId) || null,
-        start: e.start, end: entryEnd(e, now), ms: 0, descriptions: [], entryIds: [],
+        start: e.start, end: entryEnd(e, now), ms: 0, descriptions: [], entryIds: [], aiUsed: false,
       };
       byKey.set(key, line);
       lines.push(line);
@@ -67,6 +67,8 @@ export function billingLines(state, entries, { combine = true, now = Date.now() 
     line.entryIds.push(e.id);
     const d = (e.description || '').trim();
     if (d && !line.descriptions.includes(d)) line.descriptions.push(d);
+    // A combined line counts as AI-assisted if any of its blocks was.
+    if (e.aiUsed) line.aiUsed = true;
   }
   for (const line of lines) {
     line.hours = T.billableHours(line.ms, increment);
@@ -97,13 +99,13 @@ export function toCsv(state, fromKey, toKey, { combine = true } = {}) {
   const lines = billingLines(state, entries, { combine });
   const inc = state.settings.increment;
   const header = combine
-    ? ['Date', 'Client', 'Matter', 'Matter Number', 'Billable', 'Hours', 'Minutes', 'Description']
-    : ['Date', 'Start', 'End', 'Client', 'Matter', 'Matter Number', 'Billable', 'Hours', 'Minutes', 'Description'];
+    ? ['Date', 'Client', 'Matter', 'Matter Number', 'Billable', 'Hours', 'Minutes', 'Description', 'AI Used']
+    : ['Date', 'Start', 'End', 'Client', 'Matter', 'Matter Number', 'Billable', 'Hours', 'Minutes', 'Description', 'AI Used'];
   const rows = [header];
   for (const l of lines) {
     const m = l.matter || {};
     const common = [m.client || '', m.name || '(deleted matter)', m.number || '', l.billable ? 'Yes' : 'No',
-      T.formatHours(l.hours, inc), Math.round(l.ms / T.MINUTE), l.description];
+      T.formatHours(l.hours, inc), Math.round(l.ms / T.MINUTE), l.description, l.aiUsed ? 'Yes' : 'No'];
     rows.push(combine
       ? [l.date, ...common]
       : [l.date, T.timeInputValue(l.start), T.timeInputValue(l.end), ...common]);
@@ -134,6 +136,7 @@ export function itkExport(state, fromKey, toKey, { combine = true } = {}) {
       matterNumber: m.number,
       hours: T.formatHours(l.hours, inc),
       narrative: l.description,
+      aiUsed: l.aiUsed,
       billable: l.billable,
     });
   }
