@@ -37,7 +37,8 @@ only way out without a narrative is **Cancel**, which leaves the timer running.
 Legal shorthand is fine ("Conf w/ OC re depo"); blanks, filler ("work",
 "misc", "see above"), keyboard mashing, repeated characters or words, and
 narratives that only restate the matter name are refused with a reason. Blocks
-under a minute (discarded anyway) aren't prompted. It works the same in the
+under a minute (discarded anyway) and non-billable matters (where short codes
+like "etm" are fine) aren't prompted. It works the same in the
 pop-out timer, and can be turned off in Settings → Reminders.
 
 ### Tracking AI use
@@ -48,6 +49,10 @@ Day view, and exports include an **AI Used** column (Yes/No). When a day's time
 on a matter is combined into one line, the line says Yes if any block was
 marked. "Back to it" after an interruption keeps the setting; new timers start
 unticked.
+
+### Copying narratives
+Each entry in the Day view has a small copy icon after its narrative. Click it
+to put the narrative on the clipboard, ready to paste into iTimeKeep.
 
 ### Export
 The Export tab downloads a CSV (Date, Client, Matter, Matter Number, Billable,

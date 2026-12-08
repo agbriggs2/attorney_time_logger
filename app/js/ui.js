@@ -186,6 +186,8 @@ let narrativePrompt = null;
 function needsNarrative(r) {
   if (!r || !state.settings.requireNarrative) return false;
   if (Date.now() - r.start < T.MINUTE && !r.description) return false; // discarded as an accidental blip
+  const m = matterById(r.matterId);
+  if (!m || !m.billable) return false; // non-billable time can use short codes (e.g. "etm")
   return !checkNarrative(r.description, { matterLabel: label(r.matterId) }).ok;
 }
 
@@ -442,6 +444,46 @@ function renderTimeline(entries, gaps, from, now, isToday) {
   $('timeline').replaceChildren(...kids);
 }
 
+// A small "copy" icon that puts the narrative on the clipboard, for pasting
+// into iTimeKeep by hand.
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function icon(paths) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const [tag, attrs] of paths) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    svg.append(el);
+  }
+  return svg;
+}
+const COPY_ICON = [['rect', { x: '9', y: '9', width: '11', height: '11', rx: '2' }], ['path', { d: 'M5 15V6a2 2 0 0 1 2-2h9' }]];
+const CHECK_ICON = [['path', { d: 'M5 12.5l4.5 4.5L19 7.5' }]];
+
+function copyButton(text) {
+  const btn = h('button', { type: 'button', class: 'copy-btn', title: 'Copy narrative', 'aria-label': 'Copy narrative' });
+  btn.append(icon(COPY_ICON));
+  btn.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      toast("Couldn't copy to the clipboard. Click the page and try again.", true);
+      return;
+    }
+    btn.classList.add('copied');
+    btn.replaceChildren(icon(CHECK_ICON));
+    btn.title = 'Copied';
+    setTimeout(() => {
+      btn.classList.remove('copied');
+      btn.replaceChildren(icon(COPY_ICON));
+      btn.title = 'Copy narrative';
+    }, 1500);
+  });
+  return btn;
+}
+
 function entryRow(e, now) {
   const m = matterById(e.matterId);
   const end = e.end == null ? now : e.end;
@@ -450,7 +492,7 @@ function entryRow(e, now) {
     h('div', { class: 'what' },
       h('div', { class: 'm' }, label(e.matterId), e.end == null ? h('span', { class: 'badge live' }, 'running') : null,
         e.aiUsed ? h('span', { class: 'badge ai', title: 'AI used in a significant way' }, 'AI') : null),
-      h('div', { class: 'd' }, e.description || h('em', {}, 'No description'))),
+      h('div', { class: 'd' }, e.description || h('em', {}, 'No description'), e.description ? copyButton(e.description) : null)),
     h('div', { class: 'hrs', title: T.formatDuration(end - e.start) }, fmtH(T.billableHours(end - e.start, inc()))),
     h('div', { class: 'acts' },
       h('button', { class: 'link', onclick: () => openDayForm({ mode: 'edit', id: e.id }) }, 'Edit'),

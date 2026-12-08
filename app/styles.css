@@ -377,3 +377,19 @@ body.pip.compact .pip-clock { font-size: 16px; }
 body.pip .narr-modal { padding: 6px; align-items: flex-start; }
 body.pip .narr-card { padding: 12px; border-radius: 10px; }
 body.pip .narr-card h2 { font-size: 16px; }
+
+/* Copy-narrative button */
+.copy-btn {
+  background: none;
+  border: 0;
+  padding: 2px 4px;
+  margin-left: 6px;
+  vertical-align: middle;
+  color: var(--muted);
+  opacity: .6;
+  border-radius: 5px;
+  line-height: 0;
+}
+.copy-btn:hover { opacity: 1; background: var(--accent-soft); filter: none; }
+.copy-btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.copy-btn.copied { color: var(--live); opacity: 1; }
